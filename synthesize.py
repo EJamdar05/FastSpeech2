@@ -14,6 +14,13 @@ from utils.tools import to_device, synth_samples
 from dataset import TextDataset
 from text import text_to_sequence
 
+import nltk, os
+for pkg in ["averaged_perceptron_tagger_eng","punkt"]:
+    try:
+        nltk.data.find(("taggers/" if "tagger" in pkg else "tokenizers/")+pkg)
+    except LookupError:
+        nltk.download(pkg)
+
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
@@ -84,7 +91,7 @@ def preprocess_mandarin(text, preprocess_config):
     return np.array(sequence)
 
 
-def synthesize(model, step, configs, vocoder, batchs, control_values):
+def synthesize(model, step, configs, vocoder, batchs, control_values, enable_pop=False, pop_profile_path=None):
     preprocess_config, model_config, train_config = configs
     pitch_control, energy_control, duration_control = control_values
 
@@ -105,6 +112,8 @@ def synthesize(model, step, configs, vocoder, batchs, control_values):
                 model_config,
                 preprocess_config,
                 train_config["path"]["result_path"],
+                enable_pop=enable_pop,
+                pop_profile_path=pop_profile_path
             )
 
 
@@ -168,6 +177,8 @@ if __name__ == "__main__":
         default=1.0,
         help="control the speed of the whole utterance, larger value for slower speaking rate",
     )
+    parser.add_argument("--enable_pop", action="store_true", help="enable pop noise injection")
+    parser.add_argument("--pop_profile_path", type=str, default="config/pop_noise.json", help="path to pop profile json file")
     args = parser.parse_args()
 
     # Check source texts
@@ -185,6 +196,7 @@ if __name__ == "__main__":
     configs = (preprocess_config, model_config, train_config)
 
     # Get model
+    print(f"Configs: {configs}")
     model = get_model(args, configs, device, train=False)
 
     # Load vocoder
@@ -211,4 +223,6 @@ if __name__ == "__main__":
 
     control_values = args.pitch_control, args.energy_control, args.duration_control
 
-    synthesize(model, args.restore_step, configs, vocoder, batchs, control_values)
+    synthesize(model, args.restore_step, configs, vocoder, batchs, control_values,
+           enable_pop=args.enable_pop, pop_profile_path=args.pop_profile_path)
+

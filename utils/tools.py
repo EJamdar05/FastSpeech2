@@ -1,4 +1,4 @@
-import os
+import os, re
 import json
 
 import torch
@@ -7,7 +7,17 @@ import numpy as np
 import matplotlib
 from scipy.io import wavfile
 from matplotlib import pyplot as plt
+from pathlib import Path
 
+from utils.pop_scripts.dynamic_profile import create_occurances
+
+from utils.pop_scripts.pop_profile import (
+    load_pop_profile,
+    ids_to_tokens,
+    tokens_to_phonemes,
+    define_range,
+    inject_pop_noises
+)
 
 matplotlib.use("Agg")
 
@@ -161,15 +171,51 @@ def synth_one_sample(targets, predictions, vocoder, model_config, preprocess_con
     return fig, wav_reconstruction, wav_prediction, basename
 
 
-def synth_samples(targets, predictions, vocoder, model_config, preprocess_config, path):
-
-    basenames = targets[0]
+def synth_samples(targets, predictions, vocoder, model_config, preprocess_config, path, enable_pop=False, pop_profile_path=None):
+    Path(path).mkdir(parents=True, exist_ok=True)
+    def safe_name(name, limit=100):
+        # replace Windows-illegal chars and trim
+        name = re.sub(r'[<>:"/\\|?*]+', '_', str(name)).strip()
+        return name[:limit] or "sample"
+    basenames = [safe_name(b) for b in targets[0]]
     for i in range(len(predictions[0])):
         basename = basenames[i]
         src_len = predictions[8][i].item()
         mel_len = predictions[9][i].item()
         mel_prediction = predictions[1][i, :mel_len].detach().transpose(0, 1)
         duration = predictions[5][i, :src_len].detach().cpu().numpy()
+
+        if enable_pop:
+            try:
+                text_id = targets[3][i, :src_len].detach().cpu().numpy().tolist()
+                tokens = ids_to_tokens(text_id)
+                phonemes = tokens_to_phonemes(tokens)
+
+                pp_path = pop_profile_path or "config/pop_noise.json"
+                profile = load_pop_profile(pp_path)
+
+                durs = duration.astype(int)
+                starts = np.clip(np.concatenate([[0], np.cumsum(durs)[:-1]]), 0, max(0, mel_len - 1))
+
+                occurances = create_occurances(phonemes, duration, mel_prediction, starts, profile)
+                # mel_before = mel_prediction.clone()
+                n_mels = int(preprocess_config["preprocessing"]["mel"]["n_mel_channels"])
+                mel_prediction = inject_pop_noises(
+                    mel_prediction,
+                    phonemes,
+                    duration,
+                    profile,
+                    n_mels=n_mels,
+                    gain=1.0,
+                    occurance_specs=occurances  
+                )
+
+                with torch.no_grad():
+                    predictions[1][i, :mel_len].copy_(mel_prediction.transpose(0, 1).to(predictions[1].dtype))
+
+            except Exception as e:
+                print(f"Error injecting pop noises for sample {basename}: {e}")
+                
         if preprocess_config["preprocessing"]["pitch"]["feature"] == "phoneme_level":
             pitch = predictions[2][i, :src_len].detach().cpu().numpy()
             pitch = expand(pitch, duration)
@@ -194,7 +240,7 @@ def synth_samples(targets, predictions, vocoder, model_config, preprocess_config
             stats,
             ["Synthetized Spectrogram"],
         )
-        plt.savefig(os.path.join(path, "{}.png".format(basename)))
+        plt.savefig(os.path.join(path, f"{basename}.png"))
         plt.close()
 
     from .model import vocoder_infer

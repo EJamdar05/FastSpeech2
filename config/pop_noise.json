@@ -1,0 +1,50 @@
+{
+    "P":{
+        "onset": 0,
+        "width": 0,
+        "a_db": [6,9],
+        "tilt": 0.6
+    },
+    "B":{
+        "onset": 0,
+        "width": 3,
+        "a_db": [5,8],
+        "tilt": 0.6
+    },
+    "T":{
+        "onset": 0,
+        "width": 2,
+        "a_db": [4,6],
+        "tilt": 0.5
+    },
+    "D":{
+        "onset": 0,
+        "width": 2,
+        "a_db": [3,5],
+        "tilt": 0.5
+    },
+    "K":{
+        "onset": 0,
+        "width": 2,
+        "a_db": [3,5],
+        "tilt": 0.4
+    },
+    "G":{
+        "onset": 0,
+        "width": 2,
+        "a_db": [3,5],
+        "tilt": 0.4
+    },
+    "CH":{
+        "onset": 0,
+        "width": 2,
+        "a_db": [2,4],
+        "tilt": 0.5
+    },
+    "JH":{
+        "onset": 0,
+        "width": 2,
+        "a_db": [2,4],
+        "tilt": 0.5
+    }
+}
